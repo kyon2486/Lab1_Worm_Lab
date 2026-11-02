@@ -6,21 +6,19 @@ from flask_socketio import SocketIO
 app = Flask(__name__, static_folder="static")
 socketio = SocketIO(app, cors_allowed_origins="*")
 
-events = []   # in-memory log of every infection event
+events = []
 
 @app.route("/event", methods=["POST"])
 def receive_event():
-    """Device agents POST infection events here."""
     data = request.get_json()
     data["received"] = time.time()
     events.append(data)
     print(f"[collector] {data}", flush=True)
-    socketio.emit("infection", data)   # push live to browser
+    socketio.emit("infection", data)
     return jsonify({"ok": True})
 
 @app.route("/events")
 def get_events():
-    """Dashboard polls this on load to catch up on missed events."""
     return jsonify(events)
 
 @app.route("/")

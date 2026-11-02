@@ -1,5 +1,4 @@
 import socket
-import sys
 import time
 import threading
 import os
@@ -7,19 +6,17 @@ import json
 import urllib.request
 
 PORT = 9000
-PAYLOAD = b"INFECT"
-COLLECTOR = os.environ.get("COLLECTOR_URL", "")  # set by topology script
-NODE_ID   = socket.gethostname()                  # containernet sets this to d1, d2 etc.
+COLLECTOR = os.environ.get("COLLECTOR_URL", "")
+NODE_ID = socket.gethostname()
 
 infected = False
 
-def report(event: dict):
-    """Fire-and-forget POST to the collector. Fails silently if unreachable."""
+def report(event):
     if not COLLECTOR:
         return
     try:
         body = json.dumps(event).encode()
-        req  = urllib.request.Request(
+        req = urllib.request.Request(
             f"{COLLECTOR}/event",
             data=body,
             headers={"Content-Type": "application/json"}
@@ -39,6 +36,7 @@ def get_subnet():
     return f"{parts[0]}.{parts[1]}.{parts[2]}"
 
 def scan_and_infect(subnet):
+    payload = f"INFECT:{NODE_ID}".encode()
     print(f"[agent] scanning {subnet}.0/24", flush=True)
     for host in range(1, 255):
         target = f"{subnet}.{host}"
@@ -46,30 +44,25 @@ def scan_and_infect(subnet):
             s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             s.settimeout(0.3)
             s.connect((target, PORT))
-            s.sendall(PAYLOAD)
+            s.sendall(payload)
             s.close()
-            print(f"[agent] infected {target}", flush=True)
-            report({
-                "type":      "infected",
-                "node":      target,
-                "source":    NODE_ID,
-                "timestamp": time.time()
-            })
+            print(f"[agent] sent INFECT to {target}", flush=True)
             time.sleep(0.5)
         except (socket.timeout, ConnectionRefusedError, OSError):
             pass
 
 def handle_connection(conn, addr):
     global infected
-    data = conn.recv(1024)
+    data = conn.recv(1024).strip()
     conn.close()
-    if data.strip() == PAYLOAD and not infected:
+    if data.startswith(b"INFECT:") and not infected:
         infected = True
-        print(f"[listener] *** INFECTED by {addr[0]} ***", flush=True)
+        source_name = data[7:].decode().strip()
+        print(f"[listener] *** INFECTED by {source_name} ***", flush=True)
         report({
-            "type":      "infected",
-            "node":      NODE_ID,
-            "source":    addr[0],
+            "type": "infected",
+            "node": NODE_ID,
+            "source": source_name,
             "timestamp": time.time()
         })
         subnet = get_subnet()
