@@ -8,6 +8,7 @@ import urllib.request
 
 PORT = 9000
 COLLECTOR = os.environ.get("COLLECTOR_URL", "")
+SCAN_SUBNET = os.environ.get("SCAN_SUBNET", "")
 NODE_ID = socket.gethostname()
 
 infected = False
@@ -27,6 +28,8 @@ def report(event):
         pass
 
 def get_subnet():
+    if SCAN_SUBNET:
+        return SCAN_SUBNET
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("8.8.8.8", 80))
@@ -43,7 +46,6 @@ def handle_connection(conn, addr):
     if data.startswith(b"INFECT:") and not infected:
         infected = True
         source_name = data[7:].decode().strip()
-        print(f"[{NODE_ID}] *** INFECTED by {source_name} ***", flush=True)
         report({
             "type": "infected",
             "node": NODE_ID,
@@ -62,7 +64,6 @@ def listen():
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind(("0.0.0.0", PORT))
     s.listen()
-    print(f"[{NODE_ID}] listener ready on port {PORT}", flush=True)
     while True:
         conn, addr = s.accept()
         t = threading.Thread(target=handle_connection, args=(conn, addr), daemon=True)

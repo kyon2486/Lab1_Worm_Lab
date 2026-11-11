@@ -1,0 +1,31 @@
+rules:
+  block_port:
+    type: block_port
+    port: 9000
+    priority: 200
+    reason: "Block worm propagation on TCP port 9000"
+
+  rate_limit:
+    type: rate_limit
+    threshold: 3
+    window: 5
+    priority: 150
+    reason: "Quarantine hosts scanning more than 3 devices in 5 seconds"
+
+  isolate_host:
+    type: isolate_host
+    host: "10.0.0.4"
+    priority: 100
+    reason: "Isolate suspected compromised device d4"
+
+  block_protocol:
+    type: block_protocol
+    protocol: udp
+    priority: 90
+    reason: "Block all UDP traffic on the network"
+
+  allow_only:
+    type: block_port
+    port: 9000
+    priority: 250
+    reason: "Full lockdown — block all lateral movement on port 9000"

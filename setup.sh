@@ -17,9 +17,10 @@ cd ~/containernet
 python3 -m venv venv
 source venv/bin/activate
 pip install -e . --no-binary :all:
-pip install flask flask-socketio eventlet
+pip install flask flask-socketio eventlet pyyaml
 
 cd ~/worm-lab
 sudo docker build -t worm-device .
 
-echo ""
+cd ~/worm-lab/controller
+sudo docker build -t worm-controller .
