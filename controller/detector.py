@@ -11,8 +11,8 @@ from ryu.ofproto import ofproto_v1_3
 from ryu.lib.packet import packet, ethernet, ether_types, ipv4
 
 COLLECTOR_URL = "http://172.17.0.1:5000"
-IP_TO_NAME    = {f"10.0.0.{i}": f"d{i}" for i in range(1, 21)}
-RULES         = json.loads(os.environ.get("SDN_RULES", "[]"))
+IP_TO_NAME = {f"10.0.0.{i}": f"d{i}" for i in range(1, 21)}
+RULES = json.loads(os.environ.get("SDN_RULES", "[]"))
 
 
 class WormDetector(app_manager.RyuApp):
@@ -21,16 +21,16 @@ class WormDetector(app_manager.RyuApp):
     def __init__(self, *args, **kwargs):
         super(WormDetector, self).__init__(*args, **kwargs)
         self.mac_to_port = {}
-        self.contacts    = {}
-        self.flagged     = set()
+        self.contacts = {}
+        self.flagged = set()
         self.quarantined = set()
-        self.rate_rules  = [r for r in RULES if r.get("type") == "rate_limit"]
+        self.rate_rules = [r for r in RULES if r.get("type") == "rate_limit"]
 
     def report_event(self, event):
         def _send():
             try:
                 body = json.dumps(event).encode()
-                req  = urllib.request.Request(COLLECTOR_URL + "/event", data=body,
+                req = urllib.request.Request(COLLECTOR_URL + "/event", data=body,
                        headers={"Content-Type": "application/json"})
                 urllib.request.urlopen(req, timeout=1)
             except Exception:
@@ -42,7 +42,7 @@ class WormDetector(app_manager.RyuApp):
             for _ in range(15):
                 try:
                     body = json.dumps(rule).encode()
-                    req  = urllib.request.Request(COLLECTOR_URL + "/rule", data=body,
+                    req = urllib.request.Request(COLLECTOR_URL + "/rule", data=body,
                            headers={"Content-Type": "application/json"})
                     urllib.request.urlopen(req, timeout=2)
                     return
@@ -52,21 +52,21 @@ class WormDetector(app_manager.RyuApp):
 
     def add_flow(self, datapath, priority, match, actions):
         ofproto = datapath.ofproto
-        parser  = datapath.ofproto_parser
-        inst    = [parser.OFPInstructionActions(ofproto.OFPIT_APPLY_ACTIONS, actions)]
-        mod     = parser.OFPFlowMod(datapath=datapath, priority=priority,
+        parser = datapath.ofproto_parser
+        inst = [parser.OFPInstructionActions(ofproto.OFPIT_APPLY_ACTIONS, actions)]
+        mod = parser.OFPFlowMod(datapath=datapath, priority=priority,
                                     match=match, instructions=inst)
         datapath.send_msg(mod)
 
     def apply_rules(self, datapath):
         parser = datapath.ofproto_parser
         for rule in RULES:
-            rtype  = rule.get("type")
-            pri    = rule.get("priority", 100)
+            rtype = rule.get("type")
+            pri = rule.get("priority", 100)
             reason = rule.get("reason", "")
 
             if rtype == "block_port":
-                port  = rule.get("port", 9000)
+                port = rule.get("port", 9000)
                 match = parser.OFPMatch(eth_type=0x0800, ip_proto=6, tcp_dst=port)
                 self.add_flow(datapath, pri, match, [])
 
@@ -77,7 +77,7 @@ class WormDetector(app_manager.RyuApp):
                 self.quarantined.add(host)
 
             elif rtype == "block_protocol":
-                proto    = rule.get("protocol", "udp").lower()
+                proto = rule.get("protocol", "udp").lower()
                 ip_proto = 17 if proto == "udp" else 6
                 self.add_flow(datapath, pri,
                     parser.OFPMatch(eth_type=0x0800, ip_proto=ip_proto), [])
@@ -105,8 +105,8 @@ class WormDetector(app_manager.RyuApp):
     def check_rate_limit(self, datapath, src_ip, dst_ip):
         for rule in self.rate_rules:
             threshold = rule.get("threshold", 3)
-            window    = rule.get("window", 5)
-            now       = time.time()
+            window = rule.get("window", 5)
+            now = time.time()
             self.contacts.setdefault(src_ip, {})
             self.contacts[src_ip][dst_ip] = now
             fresh = {d: t for d, t in self.contacts[src_ip].items() if now - t <= window}
@@ -123,20 +123,20 @@ class WormDetector(app_manager.RyuApp):
     @set_ev_cls(ofp_event.EventOFPSwitchFeatures, CONFIG_DISPATCHER)
     def switch_features_handler(self, ev):
         datapath = ev.msg.datapath
-        ofproto  = datapath.ofproto
-        parser   = datapath.ofproto_parser
-        match    = parser.OFPMatch()
-        actions  = [parser.OFPActionOutput(ofproto.OFPP_CONTROLLER, ofproto.OFPCML_NO_BUFFER)]
+        ofproto = datapath.ofproto
+        parser = datapath.ofproto_parser
+        match = parser.OFPMatch()
+        actions = [parser.OFPActionOutput(ofproto.OFPP_CONTROLLER, ofproto.OFPCML_NO_BUFFER)]
         self.add_flow(datapath, 0, match, actions)
         self.apply_rules(datapath)
 
     @set_ev_cls(ofp_event.EventOFPPacketIn, MAIN_DISPATCHER)
     def packet_in_handler(self, ev):
-        msg      = ev.msg
+        msg = ev.msg
         datapath = msg.datapath
-        ofproto  = datapath.ofproto
-        parser   = datapath.ofproto_parser
-        in_port  = msg.match['in_port']
+        ofproto = datapath.ofproto
+        parser = datapath.ofproto_parser
+        in_port = msg.match['in_port']
 
         pkt = packet.Packet(msg.data)
         eth = pkt.get_protocols(ethernet.ethernet)[0]
@@ -150,14 +150,14 @@ class WormDetector(app_manager.RyuApp):
             if self.rate_rules:
                 self.check_rate_limit(datapath, ip4.src, ip4.dst)
 
-        dst  = eth.dst
-        src  = eth.src
+        dst = eth.dst
+        src = eth.src
         dpid = datapath.id
         self.mac_to_port.setdefault(dpid, {})
         self.mac_to_port[dpid][src] = in_port
         out_port = self.mac_to_port[dpid].get(dst, ofproto.OFPP_FLOOD)
-        actions  = [parser.OFPActionOutput(out_port)]
-        data     = msg.data if msg.buffer_id == ofproto.OFP_NO_BUFFER else None
-        out      = parser.OFPPacketOut(datapath=datapath, buffer_id=msg.buffer_id,
+        actions = [parser.OFPActionOutput(out_port)]
+        data = msg.data if msg.buffer_id == ofproto.OFP_NO_BUFFER else None
+        out = parser.OFPPacketOut(datapath=datapath, buffer_id=msg.buffer_id,
                                        in_port=in_port, actions=actions, data=data)
         datapath.send_msg(out)
